@@ -1,0 +1,6 @@
+{
+  "name": "NekPayment Node.js Gateway",
+  "description": "Production Node.js integration, MD5 signature verifier, and Express webhook sandbox for NekPayment Pay-In and Pay-Out APIs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
