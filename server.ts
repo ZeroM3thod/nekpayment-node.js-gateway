@@ -150,6 +150,11 @@ async function startServer() {
     try {
       const body = req.body as Record<string, unknown>;
       const creds = resolveCredentials();
+      const demoUserId = String(body.demoUserId || 'demo-user').trim();
+      if (!/^[\w-]{1,64}$/.test(demoUserId)) {
+        res.status(400).json({ error: 'Demo user ID must contain 1–64 letters, numbers, underscores, or hyphens.' });
+        return;
+      }
       const input = {
         mchId: String(body.mchId || creds.mchId),
         payInKey: String(body.payInKey || creds.payInKey),
@@ -172,11 +177,6 @@ async function startServer() {
 
       const result = await createPayInOrder(input, process.env.NEKPAYMENT_BASE_URL);
 
-      const demoUserId = String(body.demoUserId || 'demo-user').trim();
-      if (!/^[\w-]{1,64}$/.test(demoUserId)) {
-        res.status(400).json({ error: 'Demo user ID must contain 1–64 letters, numbers, underscores, or hyphens.' });
-        return;
-      }
       if (result.responseData.respCode === 'SUCCESS') {
         balanceState.orders[input.mchOrderNo] = { userId: demoUserId, amount: Number(input.tradeAmount) };
         saveBalanceState();
@@ -361,6 +361,20 @@ async function startServer() {
 
     const check = verifySignature(signedPayload, secretKey);
     const tradeCode = String(signedPayload.tradeResult ?? '');
+    let simulationValid = check.valid;
+
+    if (check.valid && kind === 'payin' && tradeCode === '1') {
+      const orderNo = String(signedPayload.mchOrderNo || '');
+      const order = balanceState.orders[orderNo];
+      const paidAmount = Number(signedPayload.amount ?? signedPayload.oriAmount);
+      if (!order || !Number.isFinite(paidAmount) || paidAmount !== order.amount) {
+        simulationValid = false;
+      } else if (!balanceState.credited.includes(orderNo)) {
+        balanceState.balances[order.userId] = (balanceState.balances[order.userId] || 0) + order.amount;
+        balanceState.credited.push(orderNo);
+        saveBalanceState();
+      }
+    }
 
     if (kind === 'payin') {
       recordLog({
@@ -390,8 +404,8 @@ async function startServer() {
     }
 
     res.json({
-      webhookResponse: check.valid ? 'success' : 'fail',
-      httpStatus: check.valid ? 200 : 400,
+      webhookResponse: simulationValid ? 'success' : 'fail',
+      httpStatus: simulationValid ? 200 : 400,
       signedPayload,
       maskedCanonicalString: sigResult.maskedCanonicalString,
       signatureValid: check.valid,

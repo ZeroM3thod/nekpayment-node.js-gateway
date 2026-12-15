@@ -76,10 +76,13 @@ export function SandboxTesterView({
   });
 
   useEffect(() => {
-    fetch('/api/demo/balance?userId=demo-user')
+    const refreshBalance = () => fetch('/api/demo/balance?userId=demo-user')
       .then((res) => res.json())
       .then((data: { balance: number }) => setBalance(data.balance))
       .catch(() => {});
+    refreshBalance();
+    const interval = window.setInterval(refreshBalance, 3000);
+    return () => window.clearInterval(interval);
   }, []);
 
   useEffect(() => {

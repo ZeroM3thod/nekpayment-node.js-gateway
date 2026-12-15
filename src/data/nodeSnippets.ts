@@ -197,10 +197,15 @@ const app = express();
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
+// Demo-only balances; persist orders/credits for callback matching and idempotency.
+const demoBalances = new Map();
+const demoOrders = new Map();
+const creditedOrders = new Set();
+
 // 1. Create a Pay-In checkout order
 app.post('/api/payments/payin', async (req, res) => {
   try {
-    const { mchOrderNo, amount, goodsName, payerName, pageUrl, mchReturnMsg } = req.body;
+    const { mchOrderNo, amount, goodsName, payerName, pageUrl, mchReturnMsg, userId = 'demo-user' } = req.body;
     const result = await createPayInOrder({
       mchOrderNo,
       tradeAmount: amount,
@@ -215,6 +220,7 @@ app.post('/api/payments/payin', async (req, res) => {
       return res.status(400).json({ ok: false, message: result.tradeMsg, data: result });
     }
 
+    demoOrders.set(mchOrderNo, { userId, amount: Number(amount) });
     // Redirect customer to result.payInfo
     return res.json({
       ok: true,
@@ -259,13 +265,15 @@ app.post('/webhooks/nekpayment/payin', async (req, res) => {
   }
 
   if (payload.tradeResult === '1') {
-    // TODO: Idempotently mark order payload.mchOrderNo as PAID in your database
-    // Verify payload.amount matches expected order amount before fulfilling
-    console.log('Pay-In confirmed:', {
-      mchOrderNo: payload.mchOrderNo,
-      orderNo: payload.orderNo,
-      amount: payload.amount,
-    });
+    const orderNo = String(payload.mchOrderNo || '');
+    const order = demoOrders.get(orderNo);
+    if (!order || Number(payload.amount ?? payload.oriAmount) !== order.amount) {
+      return res.status(400).type('text/plain').send('fail');
+    }
+    if (!creditedOrders.has(orderNo)) {
+      demoBalances.set(order.userId, (demoBalances.get(order.userId) || 0) + order.amount);
+      creditedOrders.add(orderNo);
+    }
   }
 
   // Must respond with exact literal "success"
