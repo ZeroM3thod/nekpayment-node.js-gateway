@@ -26,17 +26,18 @@ interface GatewayLogEntry {
 
 const MAX_LOGS = 60;
 const gatewayLogs: GatewayLogEntry[] = [];
-const balanceFile = path.resolve(process.cwd(), 'demo-balances.json');
 const balanceState: { balances: Record<string, number>; orders: Record<string, { userId: string; amount: number }>; credited: string[] } = (() => {
   try {
-    return JSON.parse(fs.readFileSync(balanceFile, 'utf8'));
+    return JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'demo-balances.json'), 'utf8'));
   } catch {
     return { balances: {}, orders: {}, credited: [] };
   }
 })();
 
 function saveBalanceState() {
-  fs.writeFileSync(balanceFile, JSON.stringify(balanceState, null, 2));
+  if (!process.env.VERCEL) {
+    fs.writeFileSync(path.resolve(process.cwd(), 'demo-balances.json'), JSON.stringify(balanceState, null, 2));
+  }
 }
 
 // Public sandbox test credentials from the NekPayment API documentation
